@@ -1,0 +1,47 @@
+#!/usr/bin/env python3
+"""在资源监控的图上打一个标记（例如渲染开始 / 结束）。
+
+用法：
+  sysmon-mark "H01 r1 开渲"
+  sysmon-mark "H01 r1 完成" --kind end
+  sysmon-mark "H01 r1 开渲" --kind start --group H01-r1
+kind 可选 start / end / info（默认 info）。同一个 group 的 start 和 end 在图上连成一段。
+标记只保留 24 小时。写失败不会报错退出，不会打断渲染脚本。
+"""
+import argparse
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+def _data_dir():
+    if os.environ.get("SYSMON_DATA"):
+        return Path(os.environ["SYSMON_DATA"])
+    try:
+        for line in (Path.home() / ".config" / "kirocrew-sysmon.env").read_text().splitlines():
+            k, _, v = line.partition("=")
+            if k.strip() == "SYSMON_DATA" and v.strip():
+                return Path(v.strip().strip('"').strip("'")).expanduser()
+    except OSError:
+        pass
+    return Path.home() / ".local" / "share" / "kirocrew-sysmon"
+
+
+DATA = _data_dir()
+
+ap = argparse.ArgumentParser(description="在资源监控图上打标记")
+ap.add_argument("text")
+ap.add_argument("--kind", choices=["start", "end", "info"], default="info")
+ap.add_argument("--group", default="")
+ap.add_argument("--code", type=int, default=None, help="结束标记可带上任务的退出码，0 = 成功")
+a = ap.parse_args()
+try:
+    DATA.mkdir(parents=True, exist_ok=True)
+    rec = {"ts": round(time.time(), 1), "text": a.text[:120], "kind": a.kind, "group": a.group[:60]}
+    if a.code is not None:
+        rec["code"] = a.code
+    with open(DATA / "markers.jsonl", "a") as f:
+        f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+except OSError as e:
+    print(f"sysmon-mark: 写标记失败：{e}", file=sys.stderr)

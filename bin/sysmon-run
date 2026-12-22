@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""包一层命令：开始和结束时自动在资源监控图上打标记，结束时记下退出码。
+
+用法：
+  sysmon-run "我的片子 整片" -- ffmpeg -i in.mov -c:v libx264 out.mp4
+效果：
+  - 开始时打 start 标记，结束（成功、失败、被 Ctrl+C）时打 end 标记并带上退出码；
+  - 采集服务看到这一对标记，会把这段时间的资源统计（用时、CPU/GPU 平均和峰值、
+    编码占用、显存、磁盘读写量）永久记进 renders.jsonl，应用里「任务记录」能看到；
+  - 退出码和被包的命令一样，标记写失败也不影响命令本身。
+"""
+import json
+import os
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+def _data_dir():
+    if os.environ.get("SYSMON_DATA"):
+        return Path(os.environ["SYSMON_DATA"])
+    try:
+        for line in (Path.home() / ".config" / "kirocrew-sysmon.env").read_text().splitlines():
+            k, _, v = line.partition("=")
+            if k.strip() == "SYSMON_DATA" and v.strip():
+                return Path(v.strip().strip('"').strip("'")).expanduser()
+    except OSError:
+        pass
+    return Path.home() / ".local" / "share" / "kirocrew-sysmon"
+
+
+DATA = _data_dir()
+
+
+def mark(text, kind, group, code=None):
+    try:
+        DATA.mkdir(parents=True, exist_ok=True)
+        rec = {"ts": round(time.time(), 1), "text": text[:120], "kind": kind, "group": group[:60]}
+        if code is not None:
+            rec["code"] = code
+        with open(DATA / "markers.jsonl", "a") as f:
+            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    except OSError as e:
+        print(f"sysmon-run: 写标记失败（不影响任务）：{e}", file=sys.stderr)
+
+
+def main():
+    argv = sys.argv[1:]
+    if len(argv) < 3 or argv[1] != "--":
+        print(__doc__.strip(), file=sys.stderr)
+        sys.exit(2)
+    label, cmd = argv[0], argv[2:]
+    group = f"{label} #{int(time.time())}"   # 同名任务多次运行各算一段
+    mark(f"{label} 开始", "start", group)
+    try:
+        proc = subprocess.Popen(cmd)
+    except OSError as e:
+        print(f"sysmon-run: 启动失败：{e}", file=sys.stderr)
+        mark(f"{label} 启动失败", "end", group, 127)
+        sys.exit(127)
+
+    def forward(sig, _frame):
+        try:
+            proc.send_signal(sig)
+        except ProcessLookupError:
+            pass
+    for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(s, forward)
+
+    code = proc.wait()
+    if code < 0:          # 被信号杀掉：按 shell 习惯记成 128 + 信号号
+        code = 128 - code
+    mark(f"{label} {'完成' if code == 0 else f'失败（退出码 {code}）'}", "end", group, code)
+    sys.exit(code)
+
+
+if __name__ == "__main__":
+    main()

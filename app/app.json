@@ -1,0 +1,37 @@
+{
+  "name": "sysmon",
+  "displayName": "资源监控",
+  "version": "1.1.0",
+  "description": "本机 CPU、内存、磁盘、网络和 NVIDIA GPU 的实时曲线（每秒刷新），带历史回看、进程列表、任务记录和告警。需要先安装仓库里的采集服务。",
+  "author": "kirocrew-sysmon",
+  "license": "MIT",
+  "tags": ["monitor", "gpu", "system", "render"],
+  "platform": { "os": ["linux"] },
+  "permissions": {
+    "api": ["/api/apps/sysmon", "/api/apps/sysmon/*"],
+    "cron": true
+  },
+  "backend": {
+    "hooks": {
+      "routes": "backend.routes:register_routes"
+    }
+  },
+  "crons": [
+    {
+      "name": "sysmon-alerts",
+      "every": 60,
+      "script": "crons/alerts.py:check",
+      "silent": true,
+      "persistent_session": false,
+      "timeout": 20,
+      "timeout_secs": 30
+    }
+  ],
+  "ui": {
+    "entry": "index.mjs",
+    "loading": { "layout": "page" },
+    "pages": [
+      { "route": "/apps/sysmon", "label": "资源监控", "icon": "Activity" }
+    ]
+  }
+}
