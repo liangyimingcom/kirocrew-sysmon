@@ -20,7 +20,7 @@
 在 **Kiro Crew 之外的终端**里（SSH、AWS SSM、本机终端都行；不要用 Kiro Crew 仪表板里的内置终端），以平时运行 Kiro Crew 的普通用户运行：
 
 ```bash
-git clone https://github.com/__OWNER__/kirocrew-sysmon.git
+git clone https://github.com/liangyimingcom/kirocrew-sysmon.git
 cd kirocrew-sysmon
 bash install.sh
 ```

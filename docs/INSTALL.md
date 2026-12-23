@@ -49,7 +49,7 @@
 
 ```bash
 cd ~
-git clone https://github.com/__OWNER__/kirocrew-sysmon.git
+git clone https://github.com/liangyimingcom/kirocrew-sysmon.git
 cd kirocrew-sysmon
 ```
 
